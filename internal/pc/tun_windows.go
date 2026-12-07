@@ -73,14 +73,13 @@ func (t *TUN) Close() {
 	t.nt.Close()
 }
 
-// Configure assigns the adapter's addresses and DNS server. Routes are added
-// separately so they can be withdrawn while the link is down.
+// Configure assigns the adapter's addresses. Routes and the DNS server are
+// added separately so they can be withdrawn while the link is down.
 func (t *TUN) Configure() error {
 	q := `"` + t.Name + `"`
 	cmds := [][]string{
 		{"interface", "ipv4", "set", "address", "name=" + q, "source=static", "address=198.18.0.1", "mask=255.255.0.0"},
 		{"interface", "ipv4", "set", "interface", q, "metric=1"},
-		{"interface", "ipv4", "set", "dnsservers", "name=" + q, "source=static", "address=" + DNSAddr.String(), "register=none", "validate=no"},
 		{"interface", "ipv6", "add", "address", q, "fd70:7465:7468::1/64", "store=active"},
 		{"interface", "ipv6", "set", "interface", q, "metric=1"},
 	}
@@ -90,6 +89,17 @@ func (t *TUN) Configure() error {
 		}
 	}
 	return nil
+}
+
+// SetDNS gives the adapter its DNS server, or takes it away. Without routes the
+// tunnel can't answer, and Windows would still ask this metric-1 adapter first
+// and wait for it to time out before using its other connections.
+func (t *TUN) SetDNS(on bool) error {
+	addr := "address=none"
+	if on {
+		addr = "address=" + DNSAddr.String()
+	}
+	return netsh("interface", "ipv4", "set", "dnsservers", `name="`+t.Name+`"`, "source=static", addr, "register=none", "validate=no")
 }
 
 // AddRoutes / RemoveRoutes install on-link routes through the adapter.

@@ -44,7 +44,7 @@ const (
 )
 
 // version is the release version; tools/build-release.ps1 sets it with -ldflags -X.
-var version = "0.2.0"
+var version = "0.2.1"
 
 var fullRoutes = []string{"0.0.0.0/1", "128.0.0.0/1", "::/1", "8000::/1"}
 
@@ -218,13 +218,19 @@ func run(ctx context.Context, o options) {
 		log.Print(err)
 		return
 	}
+	// The adapter keeps its settings between runs (fixed GUID): start with no DNS server, as with no routes.
+	if err := t.SetDNS(false); err != nil {
+		log.Printf("dns: %v", err)
+	}
 
+	// The routes and the adapter's DNS server go up and down together: while
+	// either is left on a dead tunnel, Windows' other connections slow down.
 	var routesMu sync.Mutex
 	routesUp := false
 	setRoutes := func(up bool) {
 		routesMu.Lock()
 		defer routesMu.Unlock()
-		if up == routesUp || len(prefixes) == 0 {
+		if up == routesUp {
 			return
 		}
 		if up {
@@ -233,25 +239,38 @@ func run(ctx context.Context, o options) {
 				t.RemoveRoutes(prefixes)
 				return
 			}
+			if err := t.SetDNS(true); err != nil {
+				log.Printf("dns: %v", err)
+			}
 		} else {
 			t.RemoveRoutes(prefixes)
+			if err := t.SetDNS(false); err != nil {
+				log.Printf("dns: %v", err)
+			}
 		}
 		routesUp = up
-		log.Printf("routes %s: %s", map[bool]string{true: "added", false: "withdrawn"}[up], strings.Join(prefixes, ","))
+		log.Printf("routes and dns %s: %s", map[bool]string{true: "added", false: "withdrawn"}[up], strings.Join(prefixes, ","))
 	}
 	defer setRoutes(false)
-
-	if o.apSecret != "" {
-		if err := pc.StartAccessPoint(o.apSecret, ssid); err != nil {
-			log.Printf("access point: %v", err)
-		}
-	}
 
 	mon := pc.NewMonitor(o.settings)
 	if _, err := os.Stat(o.settings); err != nil {
 		s := mon.Settings()
 		s.QUIC = o.quic // first run: the flag seeds the saved setting
 		mon.Restore(s)
+	}
+
+	// The hotspot is off while paused (also when the service starts paused, e.g. after a reboot).
+	var ap *pc.AccessPoint
+	if o.apSecret != "" {
+		ap = &pc.AccessPoint{SecretFile: o.apSecret, SSID: ssid}
+		if !mon.Settings().Paused {
+			if err := ap.Start(); err != nil {
+				log.Printf("access point: %v", err)
+			}
+		} else {
+			log.Print("access point: not started, the tunnel is paused")
+		}
 	}
 
 	disc := &pc.Discovery{ADB: o.adb, APNet: apPrefix.Masked(), APHost: apPrefix.Addr()}
@@ -326,8 +345,14 @@ func run(ctx context.Context, o options) {
 			case next.Paused && !old.Paused:
 				l.Drop()
 				setRoutes(false)
+				if ap != nil {
+					ap.Set(false)
+				}
 				mon.Event("Paused; Windows uses its other connections")
 			case !next.Paused && old.Paused:
+				if ap != nil {
+					ap.Set(true)
+				}
 				mon.Event("Resumed")
 				l.Reselect()
 			case next.Preference != old.Preference:

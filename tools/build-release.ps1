@@ -4,7 +4,7 @@
 #   build-release.ps1 [-Version 0.2.0] [-SkipAndroid]
 # Tools are found as described in tools/toolchain.ps1; Inno Setup 6 from PATH (iscc) or its
 # default install folders, or set ISCC to ISCC.exe.
-param([string]$Version = '0.2.0', [switch]$SkipAndroid)
+param([string]$Version = '0.2.1', [switch]$SkipAndroid)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\toolchain.ps1"
 $root = Split-Path $PSScriptRoot -Parent

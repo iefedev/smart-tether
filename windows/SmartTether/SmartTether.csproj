@@ -18,7 +18,7 @@
     <Company>iefedev</Company>
     <Copyright>Copyright (c) 2026 iefedev</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <!-- Plain version string, without the git commit appended. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- ThemeMode is marked experimental. -->
