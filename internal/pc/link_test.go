@@ -113,12 +113,27 @@ func (p *fakePhone) set(usb, wifi bool) {
 	p.conns = keep
 }
 
+// testLogf logs through t until the test ends. The relay's goroutines keep
+// logging while they shut down, and t.Logf after the test panics.
+func testLogf(t *testing.T) func(string, ...any) {
+	var mu sync.Mutex
+	done := false
+	t.Cleanup(func() { mu.Lock(); done = true; mu.Unlock() })
+	return func(format string, args ...any) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !done {
+			t.Logf(format, args...)
+		}
+	}
+}
+
 func startRelay(t *testing.T, p *fakePhone) context.CancelFunc {
 	ctx, cancel := context.WithCancel(context.Background())
 	srv := relay.NewServer(ctx, relay.Config{
 		Token:        "tok",
 		DialInternet: (&net.Dialer{}).DialContext,
-		Logf:         t.Logf,
+		Logf:         testLogf(t),
 	})
 	srv.SetListeners([]string{p.usb, p.wifi})
 	return cancel

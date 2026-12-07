@@ -15,7 +15,7 @@ func TestPhoneInfoReportsLastExit(t *testing.T) {
 	p := &fakePhone{usb: freeAddr(t), wifi: freeAddr(t), usbIn: true}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	srv := relay.NewServer(ctx, relay.Config{Token: "tok", DialInternet: (&net.Dialer{}).DialContext, Logf: t.Logf})
+	srv := relay.NewServer(ctx, relay.Config{Token: "tok", DialInternet: (&net.Dialer{}).DialContext, Logf: testLogf(t)})
 	srv.SetListeners([]string{p.usb, p.wifi})
 	srv.SetDeviceName("Test phone")
 
